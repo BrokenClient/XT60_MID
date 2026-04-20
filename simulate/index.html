@@ -1,0 +1,1522 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>XT60 Tools UI Simulator</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --lcd-width: 320px;
+            --lcd-height: 172px;
+            --lcd-scale: 2;
+            --ui-font-mono: "Consolas", "Monaco", "Courier New", monospace;
+            --ui-bg: #000000;
+            --ui-text: #ffffff;
+            --ui-muted: #c1c1c1;
+            --ui-label-u: #f5a000;
+            --ui-label-i: #00a088;
+            --ui-label-p: #a010a0;
+            --ui-value-u: #ffd260;
+            --ui-value-i: #5fffff;
+            --ui-value-p: #ff63ff;
+            --ui-aux: #4b4b4b;
+            --ui-aux-u: #b67a00;
+            --ui-aux-i: #006d6d;
+            --ui-aux-p: #7c007c;
+            --ui-run: #18a13a;
+            --ui-off: #8f1a1a;
+            --ui-err: #8b1b1b;
+            --ui-flash-red: #ff2b2b;
+            --ui-flash-green: #25d642;
+            --ui-flash-yellow: #ffd93b;
+        }
+
+        body {
+            font-family: var(--ui-font-mono);
+            background: #141822;
+            color: #fff;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            display: flex;
+            gap: 40px;
+            align-items: flex-start;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .screen-wrapper {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .screen-label {
+            color: #98a1b3;
+            font-size: 12px;
+            margin-bottom: 8px;
+        }
+
+        .screen-frame {
+            background: #2b303a;
+            padding: 8px;
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+        }
+
+        .screen {
+            width: var(--lcd-width);
+            height: var(--lcd-height);
+            background: var(--ui-bg);
+            position: relative;
+            overflow: hidden;
+            image-rendering: pixelated;
+            font-family: var(--ui-font-mono);
+            font-kerning: none;
+            font-variant-ligatures: none;
+            font-feature-settings: "liga" 0, "tnum" 1;
+        }
+
+        .screen * {
+            font-family: inherit;
+            font-kerning: inherit;
+            font-variant-ligatures: inherit;
+            font-feature-settings: inherit;
+        }
+
+        .screen.rotated .screen-inner {
+            transform: rotate(180deg);
+            transform-origin: center center;
+        }
+
+        .screen.rotated .flash-overlay {
+            transform: rotate(180deg);
+            transform-origin: center center;
+        }
+
+        .screen-inner {
+            width: 100%;
+            height: 100%;
+            padding: 0 4px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .flash-overlay {
+            position: absolute;
+            inset: 0;
+            opacity: 0;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .flash-overlay.flash-green {
+            background: var(--ui-flash-green);
+            animation: flash 1s ease-out;
+        }
+
+        .flash-overlay.flash-red {
+            background: var(--ui-flash-red);
+            animation: flash 1s ease-out;
+        }
+
+        .flash-overlay.flash-yellow {
+            background: var(--ui-flash-yellow);
+            animation: flash 1s ease-out;
+        }
+
+        @keyframes flash {
+            0%, 100% { opacity: 0; }
+            10%, 30%, 50%, 70%, 90% { opacity: 0.6; }
+            20%, 40%, 60%, 80% { opacity: 0.2; }
+        }
+
+        .row {
+            height: 40px;
+            display: flex;
+            align-items: center;
+            border-bottom: 2px solid var(--ui-muted);
+        }
+
+        .row.row-gap {
+            margin-top: 2px;
+        }
+
+        .label {
+            width: 38px;
+            height: 20px;
+            line-height: 20px;
+            border-radius: 7px;
+            margin-left: 2px;
+            text-align: center;
+            font-size: 16px;
+            white-space: pre;
+            color: var(--ui-text);
+        }
+
+        .label.voltage { background: var(--ui-label-u); }
+        .label.current { background: var(--ui-label-i); }
+        .label.power { background: var(--ui-label-p); }
+
+        .value-wrap {
+            width: 120px;
+            margin-left: 8px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: flex-start;
+            min-width: 0;
+        }
+
+        .value-prefix {
+            min-height: 12px;
+            font-size: 12px;
+            line-height: 1;
+            color: var(--ui-muted);
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .value-prefix:empty {
+            display: none;
+            min-height: 0;
+        }
+
+        .value {
+            display: block;
+            width: 100%;
+            font-size: 28px;
+            line-height: 1;
+            font-weight: bold;
+            letter-spacing: -1px;
+            text-align: left;
+            white-space: pre;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .value.voltage { color: var(--ui-value-u); }
+        .value.current {
+            color: var(--ui-value-i);
+            font-size: 20px;
+        }
+
+        .value.power {
+            color: var(--ui-value-p);
+            font-size: 20px;
+        }
+
+        .value.voltage {
+            font-size: 20px;
+        }
+
+        .extra {
+            margin-left: 8px;
+            flex: 1;
+            display: flex;
+            align-items: center;
+            min-width: 0;
+        }
+
+        .extra-label {
+            width: 40px;
+            height: 20px;
+            line-height: 20px;
+            border-radius: 7px;
+            text-align: center;
+            font-size: 16px;
+            white-space: pre;
+            color: var(--ui-text);
+        }
+
+        .extra-value {
+            margin-left: 6px;
+            flex: 1;
+            min-width: 0;
+            font-size: 24px;
+            line-height: 1;
+            text-align: left;
+            white-space: pre;
+            overflow: hidden;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .cmd-row {
+            flex: 1;
+            position: relative;
+            display: flex;
+            align-items: flex-start;
+            padding: 11px 8px 0 6px;
+            min-height: 46px;
+            background: transparent;
+        }
+
+        .cmd-row::before {
+            content: "";
+            position: absolute;
+            left: 0;
+            top: 6px;
+            width: 100%;
+            height: 34px;
+            background: var(--cmd-row-bg, var(--ui-bg));
+            z-index: 0;
+        }
+
+        .cmd-row > * {
+            position: relative;
+            z-index: 1;
+        }
+
+        .cmd-status {
+            width: 12px;
+            height: 12px;
+            border-radius: 999px;
+            flex: 0 0 auto;
+        }
+
+        .cmd-prompt {
+            margin-left: 10px;
+            font-size: 28px;
+            line-height: 1;
+            white-space: pre;
+        }
+
+        .cmd-text {
+            margin-left: 14px;
+            flex: 1;
+            min-width: 0;
+            font-size: 16px;
+            line-height: 1;
+            white-space: pre;
+            overflow: hidden;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .screen-scaled .screen {
+            transform: scale(var(--lcd-scale));
+            transform-origin: top left;
+            margin-bottom: calc(var(--lcd-height) * (var(--lcd-scale) - 1));
+            margin-right: calc(var(--lcd-width) * (var(--lcd-scale) - 1));
+        }
+
+        .screen-scaled .screen.rotated {
+            transform: scale(var(--lcd-scale));
+        }
+
+        .control-panel {
+            background: #1c2330;
+            border: 1px solid #2e394b;
+            padding: 20px;
+            border-radius: 10px;
+            min-width: 300px;
+            max-width: 340px;
+        }
+
+        .control-panel h3 {
+            font-size: 14px;
+            margin-bottom: 14px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid #2e394b;
+        }
+
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 14px;
+        }
+
+        .status-led {
+            width: 12px;
+            height: 12px;
+            border-radius: 999px;
+            background: #333;
+        }
+
+        .status-led.on {
+            background: var(--ui-flash-green);
+            box-shadow: 0 0 8px rgba(37, 214, 66, 0.75);
+        }
+
+        .status-led.off {
+            background: var(--ui-flash-red);
+        }
+
+        .status-led.error {
+            background: var(--ui-flash-yellow);
+            box-shadow: 0 0 8px rgba(255, 217, 59, 0.75);
+        }
+
+        .status-text {
+            font-size: 12px;
+            color: #d8dee9;
+        }
+
+        .btn-group {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+        }
+
+        .btn {
+            padding: 8px 12px;
+            border: 0;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 11px;
+            font-family: inherit;
+            color: #fff;
+            transition: filter 0.15s ease;
+        }
+
+        .btn:hover {
+            filter: brightness(1.08);
+        }
+
+        .btn-power-on { background: #1b7f35; }
+        .btn-power-off { background: #9e2727; }
+        .btn-toggle { background: #2660d3; }
+        .btn-record { background: #7a2f97; }
+        .btn-record.active { background: #b543dc; }
+        .btn-reset { background: #ca7411; }
+        .btn-error { background: #b28d16; color: #111; }
+        .btn-clear { background: #4a5568; }
+
+        .control-group {
+            margin-bottom: 14px;
+        }
+
+        .control-group label {
+            display: flex;
+            justify-content: space-between;
+            color: #aab5c5;
+            font-size: 11px;
+            margin-bottom: 4px;
+        }
+
+        .control-group input[type="range"] {
+            width: 100%;
+        }
+
+        .cmd-section,
+        .info-section,
+        .bind-section {
+            margin-top: 16px;
+            padding-top: 16px;
+            border-top: 1px solid #2e394b;
+        }
+
+        .cmd-section label,
+        .bind-section h4,
+        .info-section h4 {
+            display: block;
+            color: #cdd6e3;
+            font-size: 12px;
+            margin-bottom: 8px;
+        }
+
+        .cmd-section input[type="text"] {
+            width: 100%;
+            padding: 8px 10px;
+            background: #0e1420;
+            border: 1px solid #2e394b;
+            border-radius: 6px;
+            color: #fff;
+            font-family: inherit;
+            font-size: 12px;
+        }
+
+        .cmd-section input[type="text"]:focus {
+            outline: none;
+            border-color: #58a6ff;
+        }
+
+        .bind-list,
+        .info-list {
+            display: grid;
+            gap: 6px;
+            font-size: 11px;
+            color: #93a2b7;
+        }
+
+        .bind-item strong {
+            color: #ffffff;
+            font-weight: normal;
+        }
+
+        @media (max-width: 1200px) {
+            .container {
+                gap: 28px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="screen-wrapper">
+            <div class="screen-label">320 x 172 (1:1)</div>
+            <div class="screen-frame">
+                <div class="screen" id="screen-a">
+                    <div class="flash-overlay" id="flash-a"></div>
+                    <div class="screen-inner">
+                        <div class="row">
+                            <div class="label voltage">U/V</div>
+                            <div class="value-wrap">
+                                <div class="value-prefix" id="voltage-prefix-a"></div>
+                                <div class="value voltage" id="voltage-a">12.60</div>
+                            </div>
+                            <div class="extra">
+                                <div class="extra-label" id="aux1-label-a">mAh</div>
+                                <div class="extra-value" id="aux1-value-a">0</div>
+                            </div>
+                        </div>
+                        <div class="row row-gap">
+                            <div class="label current">I/A</div>
+                            <div class="value-wrap">
+                                <div class="value-prefix" id="current-prefix-a"></div>
+                                <div class="value current" id="current-a">0.00</div>
+                            </div>
+                            <div class="extra">
+                                <div class="extra-label" id="aux2-label-a">tim</div>
+                                <div class="extra-value" id="aux2-value-a">00:00</div>
+                            </div>
+                        </div>
+                        <div class="row row-gap">
+                            <div class="label power">P/W</div>
+                            <div class="value-wrap">
+                                <div class="value-prefix" id="power-prefix-a"></div>
+                                <div class="value power" id="power-a">0.00</div>
+                            </div>
+                            <div class="extra">
+                                <div class="extra-label" id="aux3-label-a">OFF</div>
+                                <div class="extra-value" id="aux3-value-a"></div>
+                            </div>
+                        </div>
+                        <div class="cmd-row" id="cmd-row-a">
+                            <div class="cmd-status" id="cmd-status-a"></div>
+                            <div class="cmd-prompt" id="cmd-prompt-a">&gt;</div>
+                            <div class="cmd-text" id="cmd-text-a">_</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="screen-wrapper screen-scaled">
+            <div class="screen-label">320 x 172 (2x)</div>
+            <div class="screen-frame">
+                <div class="screen" id="screen-b">
+                    <div class="flash-overlay" id="flash-b"></div>
+                    <div class="screen-inner">
+                        <div class="row">
+                            <div class="label voltage">U/V</div>
+                            <div class="value-wrap">
+                                <div class="value-prefix" id="voltage-prefix-b"></div>
+                                <div class="value voltage" id="voltage-b">12.60</div>
+                            </div>
+                            <div class="extra">
+                                <div class="extra-label" id="aux1-label-b">mAh</div>
+                                <div class="extra-value" id="aux1-value-b">0</div>
+                            </div>
+                        </div>
+                        <div class="row row-gap">
+                            <div class="label current">I/A</div>
+                            <div class="value-wrap">
+                                <div class="value-prefix" id="current-prefix-b"></div>
+                                <div class="value current" id="current-b">0.00</div>
+                            </div>
+                            <div class="extra">
+                                <div class="extra-label" id="aux2-label-b">tim</div>
+                                <div class="extra-value" id="aux2-value-b">00:00</div>
+                            </div>
+                        </div>
+                        <div class="row row-gap">
+                            <div class="label power">P/W</div>
+                            <div class="value-wrap">
+                                <div class="value-prefix" id="power-prefix-b"></div>
+                                <div class="value power" id="power-b">0.00</div>
+                            </div>
+                            <div class="extra">
+                                <div class="extra-label" id="aux3-label-b">OFF</div>
+                                <div class="extra-value" id="aux3-value-b"></div>
+                            </div>
+                        </div>
+                        <div class="cmd-row" id="cmd-row-b">
+                            <div class="cmd-status" id="cmd-status-b"></div>
+                            <div class="cmd-prompt" id="cmd-prompt-b">&gt;</div>
+                            <div class="cmd-text" id="cmd-text-b">_</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="control-panel">
+            <h3>Control Panel</h3>
+
+            <div class="status-indicator">
+                <div class="status-led" id="status-led"></div>
+                <div class="status-text" id="status-text">Output OFF</div>
+            </div>
+
+            <div class="btn-group">
+                <button class="btn btn-power-on" type="button" id="btn-power-on">Power ON</button>
+                <button class="btn btn-power-off" type="button" id="btn-power-off">Power OFF</button>
+                <button class="btn btn-toggle" type="button" id="btn-toggle">Toggle</button>
+            </div>
+
+            <div class="btn-group">
+                <button class="btn btn-record" type="button" id="btn-record">Record: OFF</button>
+                <button class="btn btn-reset" type="button" id="btn-reset-record">Clear Stats</button>
+                <button class="btn btn-clear" type="button" id="btn-rotate">Rotate</button>
+            </div>
+
+            <div class="btn-group">
+                <button class="btn btn-error" type="button" data-error="UV">UV Error</button>
+                <button class="btn btn-error" type="button" data-error="OC">OC Error</button>
+                <button class="btn btn-error" type="button" data-error="OP">OP Error</button>
+                <button class="btn btn-clear" type="button" id="btn-clear-error">Clear Error</button>
+            </div>
+
+            <div class="control-group">
+                <label for="voltage-slider"><span>Voltage (V)</span><span id="v-display">12.60</span></label>
+                <input type="range" id="voltage-slider" min="0" max="30" step="0.01" value="12.60">
+            </div>
+
+            <div class="control-group">
+                <label for="current-slider"><span>Current (A)</span><span id="i-display">0.00</span></label>
+                <input type="range" id="current-slider" min="0" max="20" step="0.01" value="0.00">
+            </div>
+
+            <div class="cmd-section">
+                <label for="cmd-input">Command Input</label>
+                <input type="text" id="cmd-input" placeholder="power on / record on / set-bind-on">
+            </div>
+
+            <div class="bind-section">
+                <h4>Current Bindings</h4>
+                <div class="bind-list">
+                    <div class="bind-item">ON: <strong id="bind-up-text">ArrowUP</strong></div>
+                    <div class="bind-item">OFF: <strong id="bind-down-text">ArrowDown</strong></div>
+                    <div class="bind-item">TOG: <strong id="bind-tog-text">tab</strong></div>
+                </div>
+            </div>
+
+            <div class="info-section">
+                <h4>Notes</h4>
+                <div class="info-list">
+                    <div>Keyboard token triggers work when the command input is not focused.</div>
+                    <div>Mouse left/right are fixed to ON/OFF, wheel can be bound.</div>
+                    <div>Command feedback matches embed: green OK, red Command not found, yellow waitting for key.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const CMD_VISIBLE_CHARS = 30;
+        const FEEDBACK_MS = 1600;
+        const defaults = {
+            bindUp: "ArrowUP",
+            bindDown: "ArrowDown",
+            bindTog: "tab",
+            uvEnable: true,
+            uvThreshold: 10.8,
+            uvDetectMs: 200,
+            ocEnable: false,
+            ocThreshold: 10.0,
+            ocDetectMs: 200,
+            opEnable: false,
+            opThreshold: 120.0,
+            opDetectMs: 200,
+            recordEnable: false,
+            rotated: true
+        };
+        const allowedBindTokens = new Set([
+            "ArrowUP",
+            "ArrowDown",
+            "ArrowLeft",
+            "ArrowRight",
+            "PageUP",
+            "PageDOWN",
+            "leftButton",
+            "rightButton",
+            "wheelUp",
+            "wheelDown",
+            "tab",
+            "escape",
+            "backspace"
+        ]);
+        const screens = ["a", "b"];
+        const state = {
+            outputOn: false,
+            errorType: null,
+            voltage: 12.6,
+            current: 0.0,
+            power: 0.0,
+            consumptionMah: 0,
+            runtimeMs: 0,
+            minVoltage: 999,
+            maxCurrent: 0,
+            maxPower: 0,
+            recordEnable: defaults.recordEnable,
+            rotated: defaults.rotated,
+            cmdLine: "",
+            feedbackText: "",
+            feedbackStyle: "normal",
+            feedbackTimer: null,
+            bindPendingSlot: null,
+            bindUp: defaults.bindUp,
+            bindDown: defaults.bindDown,
+            bindTog: defaults.bindTog,
+            uvEnable: defaults.uvEnable,
+            uvThreshold: defaults.uvThreshold,
+            uvDetectMs: defaults.uvDetectMs,
+            ocEnable: defaults.ocEnable,
+            ocThreshold: defaults.ocThreshold,
+            ocDetectMs: defaults.ocDetectMs,
+            opEnable: defaults.opEnable,
+            opThreshold: defaults.opThreshold,
+            opDetectMs: defaults.opDetectMs
+        };
+        let runtimeTimer = null;
+
+        function byId(id) {
+            return document.getElementById(id);
+        }
+
+        function clampFloat(value) {
+            return Number.parseFloat(value);
+        }
+
+        function format2(value) {
+            return value.toFixed(2);
+        }
+
+        function format1(value) {
+            return value.toFixed(1);
+        }
+
+        function format4(value) {
+            const absValue = Math.abs(value);
+            let text;
+
+            if (absValue >= 100) {
+                text = String(Math.round(value));
+            } else if (absValue >= 10) {
+                text = value.toFixed(1);
+            } else {
+                text = value.toFixed(2);
+            }
+
+            return text.padStart(4, " ");
+        }
+
+        function formatTime(runtimeMs) {
+            const minutes = Math.floor(runtimeMs / 60000);
+            const seconds = Math.floor(runtimeMs / 1000) % 60;
+            return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+        }
+
+        function clearFeedbackTimer() {
+            if (state.feedbackTimer !== null) {
+                window.clearTimeout(state.feedbackTimer);
+                state.feedbackTimer = null;
+            }
+        }
+
+        function setFeedback(text, style = "normal", durationMs = FEEDBACK_MS) {
+            clearFeedbackTimer();
+            state.feedbackText = text || "";
+            state.feedbackStyle = style;
+            if (durationMs > 0) {
+                state.feedbackTimer = window.setTimeout(() => {
+                    state.feedbackText = "";
+                    state.feedbackStyle = "normal";
+                    state.feedbackTimer = null;
+                    render();
+                }, durationMs);
+            }
+            render();
+        }
+
+        function clearFeedback() {
+            clearFeedbackTimer();
+            state.feedbackText = "";
+            state.feedbackStyle = "normal";
+        }
+
+        function showSuccess() {
+            setFeedback("OK", "success", FEEDBACK_MS);
+        }
+
+        function showCommandNotFound() {
+            setFeedback("Command not found", "error", FEEDBACK_MS);
+        }
+
+        function beginBind(slot) {
+            state.bindPendingSlot = slot;
+            setFeedback("waitting for key", "wait", 0);
+        }
+
+        function endBindFeedback(token) {
+            state.bindPendingSlot = null;
+            setFeedback(token, "normal", FEEDBACK_MS);
+        }
+
+        function rotateScreens() {
+            state.rotated = !state.rotated;
+            render();
+        }
+
+        function requestFlash(color) {
+            screens.forEach((screenId) => {
+                const flashEl = byId(`flash-${screenId}`);
+                flashEl.className = "flash-overlay";
+                void flashEl.offsetWidth;
+                flashEl.className = `flash-overlay flash-${color}`;
+            });
+        }
+
+        function clearStats() {
+            state.minVoltage = 999;
+            state.maxCurrent = 0;
+            state.maxPower = 0;
+            state.consumptionMah = 0;
+            state.runtimeMs = 0;
+        }
+
+        function clearRecordStatsOnly() {
+            state.minVoltage = 999;
+            state.maxCurrent = 0;
+            state.maxPower = 0;
+        }
+
+        function updatePower() {
+            state.power = state.voltage * state.current;
+        }
+
+        function powerOn() {
+            if (!state.outputOn) {
+                state.outputOn = true;
+                state.errorType = null;
+                clearRecordStatsOnly();
+                requestFlash("green");
+                ensureRuntimeRunning();
+                render();
+            }
+        }
+
+        function powerOff() {
+            if (state.outputOn) {
+                state.outputOn = false;
+                requestFlash("red");
+                stopRuntimeIfIdle();
+                render();
+            }
+        }
+
+        function powerToggle() {
+            if (state.outputOn) {
+                powerOff();
+            } else {
+                powerOn();
+            }
+        }
+
+        function triggerError(errorType) {
+            state.errorType = errorType;
+            if (state.outputOn) {
+                state.outputOn = false;
+            }
+            requestFlash("yellow");
+            stopRuntimeIfIdle();
+            render();
+        }
+
+        function clearError() {
+            state.errorType = null;
+            render();
+        }
+
+        function ensureRuntimeRunning() {
+            if (runtimeTimer !== null) {
+                return;
+            }
+            runtimeTimer = window.setInterval(() => {
+                if (!state.outputOn) {
+                    return;
+                }
+
+                state.runtimeMs += 1000;
+                state.consumptionMah += (state.current * 1000) / 3600;
+
+                if (state.recordEnable) {
+                    if (state.voltage < state.minVoltage) {
+                        state.minVoltage = state.voltage;
+                    }
+                    if (state.current > state.maxCurrent) {
+                        state.maxCurrent = state.current;
+                    }
+                    if (state.power > state.maxPower) {
+                        state.maxPower = state.power;
+                    }
+                }
+
+                render();
+            }, 1000);
+        }
+
+        function stopRuntimeIfIdle() {
+            if (runtimeTimer !== null && !state.outputOn) {
+                window.clearInterval(runtimeTimer);
+                runtimeTimer = null;
+            }
+        }
+
+        function renderRowTexts(screenId) {
+            byId(`voltage-${screenId}`).textContent = `${format4(state.voltage)}|${format4(state.uvThreshold)}`;
+            byId(`current-${screenId}`).textContent = `${format4(state.ocThreshold)}|${format4(state.current)}`;
+            byId(`power-${screenId}`).textContent = `${format4(state.opThreshold)}|${format4(state.power)}`;
+            byId(`voltage-prefix-${screenId}`).textContent = "";
+            byId(`current-prefix-${screenId}`).textContent = "";
+            byId(`power-prefix-${screenId}`).textContent = "";
+
+            const aux1Label = byId(`aux1-label-${screenId}`);
+            const aux1Value = byId(`aux1-value-${screenId}`);
+            const aux2Label = byId(`aux2-label-${screenId}`);
+            const aux2Value = byId(`aux2-value-${screenId}`);
+            const aux3Label = byId(`aux3-label-${screenId}`);
+            const aux3Value = byId(`aux3-value-${screenId}`);
+
+            if (state.recordEnable) {
+                aux1Label.textContent = "minV";
+                aux1Label.style.background = "var(--ui-aux-u)";
+                aux1Value.textContent = state.minVoltage > 100 ? "--.-" : format4(state.minVoltage);
+                aux1Value.style.color = "var(--ui-value-u)";
+
+                aux2Label.textContent = "maxA";
+                aux2Label.style.background = "var(--ui-aux-i)";
+                aux2Value.textContent = format4(state.maxCurrent);
+                aux2Value.style.color = "var(--ui-value-i)";
+
+                aux3Label.textContent = "maxW";
+                aux3Label.style.background = "var(--ui-aux-p)";
+                aux3Value.textContent = format4(state.maxPower);
+                aux3Value.style.color = "var(--ui-value-p)";
+            } else {
+                aux1Label.textContent = "mAh";
+                aux1Label.style.background = "var(--ui-aux)";
+                aux1Value.textContent = String(Math.round(state.consumptionMah)).padStart(4, " ");
+                aux1Value.style.color = "var(--ui-value-u)";
+
+                aux2Label.textContent = "tim";
+                aux2Label.style.background = "var(--ui-aux)";
+                aux2Value.textContent = formatTime(state.runtimeMs);
+                aux2Value.style.color = "var(--ui-value-i)";
+
+                if (state.errorType) {
+                    aux3Label.textContent = state.errorType;
+                    aux3Label.style.background = "var(--ui-err)";
+                } else if (state.outputOn) {
+                    aux3Label.textContent = "ON";
+                    aux3Label.style.background = "var(--ui-run)";
+                } else {
+                    aux3Label.textContent = "OFF";
+                    aux3Label.style.background = "var(--ui-off)";
+                }
+
+                aux3Value.textContent = "";
+                aux3Value.style.color = "var(--ui-muted)";
+            }
+        }
+
+        function getCommandRenderState() {
+            const sourceText = state.cmdLine.length > 0 ? state.cmdLine : state.feedbackText;
+            let visible = sourceText;
+            if (visible.length > CMD_VISIBLE_CHARS) {
+                visible = visible.slice(-CMD_VISIBLE_CHARS);
+            }
+
+            let bg = "var(--ui-bg)";
+            let textColor = "var(--ui-text)";
+            let statusColor;
+
+            if (state.errorType) {
+                statusColor = "var(--ui-flash-yellow)";
+            } else if (state.outputOn) {
+                statusColor = "var(--ui-flash-green)";
+            } else {
+                statusColor = "var(--ui-flash-red)";
+            }
+
+            if (state.feedbackStyle === "success" && state.cmdLine.length === 0) {
+                bg = "var(--ui-flash-green)";
+                textColor = "var(--ui-bg)";
+                statusColor = "var(--ui-bg)";
+            } else if (state.feedbackStyle === "error" && state.cmdLine.length === 0) {
+                bg = "var(--ui-flash-red)";
+                textColor = "var(--ui-text)";
+                statusColor = "var(--ui-text)";
+            } else if (state.feedbackStyle === "wait" && state.cmdLine.length === 0) {
+                bg = "var(--ui-flash-yellow)";
+                textColor = "var(--ui-bg)";
+                statusColor = "var(--ui-bg)";
+            }
+
+            return {
+                bg,
+                textColor,
+                statusColor,
+                text: `${visible}_`
+            };
+        }
+
+        function renderCommandRow(screenId) {
+            const commandState = getCommandRenderState();
+            const row = byId(`cmd-row-${screenId}`);
+            const status = byId(`cmd-status-${screenId}`);
+            const prompt = byId(`cmd-prompt-${screenId}`);
+            const text = byId(`cmd-text-${screenId}`);
+
+            row.style.setProperty("--cmd-row-bg", commandState.bg);
+            status.style.background = commandState.statusColor;
+            prompt.style.color = commandState.textColor;
+            text.style.color = commandState.textColor;
+            text.textContent = commandState.text;
+        }
+
+        function renderStatusPanel() {
+            const statusLed = byId("status-led");
+            const statusText = byId("status-text");
+
+            statusLed.className = "status-led";
+            if (state.errorType) {
+                statusLed.classList.add("error");
+                statusText.textContent = `Error: ${state.errorType}`;
+            } else if (state.outputOn) {
+                statusLed.classList.add("on");
+                statusText.textContent = "Output ON";
+            } else {
+                statusLed.classList.add("off");
+                statusText.textContent = "Output OFF";
+            }
+        }
+
+        function renderBindings() {
+            byId("bind-up-text").textContent = state.bindUp;
+            byId("bind-down-text").textContent = state.bindDown;
+            byId("bind-tog-text").textContent = state.bindTog;
+        }
+
+        function renderControls() {
+            byId("v-display").textContent = format2(state.voltage);
+            byId("i-display").textContent = format2(state.current);
+            byId("voltage-slider").value = format2(state.voltage);
+            byId("current-slider").value = format2(state.current);
+
+            const recordBtn = byId("btn-record");
+            recordBtn.textContent = `Record: ${state.recordEnable ? "ON" : "OFF"}`;
+            recordBtn.classList.toggle("active", state.recordEnable);
+        }
+
+        function renderScreens() {
+            screens.forEach((screenId) => {
+                byId(`screen-${screenId}`).classList.toggle("rotated", state.rotated);
+                renderRowTexts(screenId);
+                renderCommandRow(screenId);
+            });
+        }
+
+        function render() {
+            updatePower();
+            renderScreens();
+            renderStatusPanel();
+            renderControls();
+            renderBindings();
+        }
+
+        function applyBinding(slot, token) {
+            if (!allowedBindTokens.has(token)) {
+                return false;
+            }
+            if (token === "enter" || token === "space") {
+                return false;
+            }
+
+            if (slot !== "up" && token.toLowerCase() === state.bindUp.toLowerCase()) {
+                return false;
+            }
+            if (slot !== "down" && token.toLowerCase() === state.bindDown.toLowerCase()) {
+                return false;
+            }
+            if (slot !== "tog" && token.toLowerCase() === state.bindTog.toLowerCase()) {
+                return false;
+            }
+
+            if (slot === "up") {
+                state.bindUp = token;
+            } else if (slot === "down") {
+                state.bindDown = token;
+            } else if (slot === "tog") {
+                state.bindTog = token;
+            } else {
+                return false;
+            }
+
+            return true;
+        }
+
+        function handleBindingToken(token) {
+            if (state.bindPendingSlot === null || !allowedBindTokens.has(token)) {
+                return false;
+            }
+
+            if (token.toLowerCase() === "escape") {
+                endBindFeedback(token);
+                return true;
+            }
+
+            if (applyBinding(state.bindPendingSlot, token)) {
+                endBindFeedback(token);
+            } else {
+                setFeedback(token, "normal", FEEDBACK_MS);
+            }
+
+            return true;
+        }
+
+        function tokenMatches(token, bindValue) {
+            return token.toLowerCase() === bindValue.toLowerCase();
+        }
+
+        function submitInputToken(token) {
+            if (!token) {
+                return;
+            }
+
+            if (handleBindingToken(token)) {
+                render();
+                return;
+            }
+
+            if (tokenMatches(token, state.bindUp) || token === "leftButton") {
+                powerOn();
+                return;
+            }
+            if (tokenMatches(token, state.bindDown) || token === "rightButton") {
+                powerOff();
+                return;
+            }
+            if (tokenMatches(token, state.bindTog)) {
+                powerToggle();
+            }
+        }
+
+        function parseFloatStrict(text) {
+            if (!/^[-+]?\d+(\.\d+)?$/.test(text)) {
+                return null;
+            }
+            return Number.parseFloat(text);
+        }
+
+        function normalizeCommandName(name) {
+            const lower = name.toLowerCase();
+            const commands = {
+                "power": "power",
+                "set-uv": "set-uv",
+                "set-oc": "set-oc",
+                "set-op": "set-op",
+                "record": "record",
+                "rotate": "rotate",
+                "reset": "reset",
+                "set-bind-on": "set-bind-on",
+                "set-bind-off": "set-bind-off",
+                "set-bind-tog": "set-bind-tog"
+            };
+
+            return commands[lower] || name;
+        }
+
+        function executeKnownCommand(commandText) {
+            const parts = commandText.trim().split(/\s+/).filter(Boolean);
+            if (parts.length === 0) {
+                return { handled: true, ok: false, suppressFeedback: true };
+            }
+
+            const command = normalizeCommandName(parts[0]);
+            const args = parts.slice(1);
+
+            if (command.toLowerCase() === "power") {
+                if (args.length !== 1) {
+                    return { handled: true, ok: false };
+                }
+                const sw = args[0].toLowerCase();
+                if (sw === "on") {
+                    powerOn();
+                    return { handled: true, ok: true };
+                }
+                if (sw === "off") {
+                    powerOff();
+                    return { handled: true, ok: true };
+                }
+                if (sw === "tog") {
+                    powerToggle();
+                    return { handled: true, ok: true };
+                }
+                return { handled: true, ok: false };
+            }
+
+            if (command === "set-uv") {
+                if (args.length !== 1) {
+                    return { handled: true, ok: false };
+                }
+                const value = args[0].toLowerCase();
+                const parsed = parseFloatStrict(args[0]);
+                if (value === "on") {
+                    state.uvEnable = true;
+                    return { handled: true, ok: true };
+                }
+                if (value === "off") {
+                    state.uvEnable = false;
+                    return { handled: true, ok: true };
+                }
+                if (value === "tog") {
+                    state.uvEnable = !state.uvEnable;
+                    return { handled: true, ok: true };
+                }
+                if (parsed !== null && parsed > 0) {
+                    state.uvThreshold = parsed;
+                    return { handled: true, ok: true };
+                }
+                return { handled: true, ok: false };
+            }
+
+            if (command === "set-oc") {
+                if (args.length !== 1) {
+                    return { handled: true, ok: false };
+                }
+                const value = args[0].toLowerCase();
+                const parsed = parseFloatStrict(args[0]);
+                if (value === "on") {
+                    state.ocEnable = true;
+                    return { handled: true, ok: true };
+                }
+                if (value === "off") {
+                    state.ocEnable = false;
+                    return { handled: true, ok: true };
+                }
+                if (value === "tog") {
+                    state.ocEnable = !state.ocEnable;
+                    return { handled: true, ok: true };
+                }
+                if (parsed !== null && parsed > 0) {
+                    state.ocThreshold = parsed;
+                    return { handled: true, ok: true };
+                }
+                return { handled: true, ok: false };
+            }
+
+            if (command === "set-op") {
+                if (args.length !== 1) {
+                    return { handled: true, ok: false };
+                }
+                const value = args[0].toLowerCase();
+                const parsed = parseFloatStrict(args[0]);
+                if (value === "on") {
+                    state.opEnable = true;
+                    return { handled: true, ok: true };
+                }
+                if (value === "off") {
+                    state.opEnable = false;
+                    return { handled: true, ok: true };
+                }
+                if (value === "tog") {
+                    state.opEnable = !state.opEnable;
+                    return { handled: true, ok: true };
+                }
+                if (parsed !== null && parsed > 0) {
+                    state.opThreshold = parsed;
+                    return { handled: true, ok: true };
+                }
+                return { handled: true, ok: false };
+            }
+
+            if (command.toLowerCase() === "record") {
+                if (args.length !== 1) {
+                    return { handled: true, ok: false };
+                }
+                const value = args[0].toLowerCase();
+                if (value === "on") {
+                    state.recordEnable = true;
+                    clearRecordStatsOnly();
+                    return { handled: true, ok: true };
+                }
+                if (value === "off") {
+                    state.recordEnable = false;
+                    return { handled: true, ok: true };
+                }
+                if (value === "tog") {
+                    state.recordEnable = !state.recordEnable;
+                    if (state.recordEnable) {
+                        clearRecordStatsOnly();
+                    }
+                    return { handled: true, ok: true };
+                }
+                if (value === "clear") {
+                    clearRecordStatsOnly();
+                    return { handled: true, ok: true };
+                }
+                return { handled: true, ok: false };
+            }
+
+            if (command.toLowerCase() === "rotate") {
+                if (args.length !== 0) {
+                    return { handled: true, ok: false };
+                }
+                rotateScreens();
+                return { handled: true, ok: true };
+            }
+
+            if (command.toLowerCase() === "reset") {
+                if (args.length !== 0) {
+                    return { handled: true, ok: false };
+                }
+                state.outputOn = false;
+                state.errorType = null;
+                state.recordEnable = defaults.recordEnable;
+                state.rotated = defaults.rotated;
+                state.bindUp = defaults.bindUp;
+                state.bindDown = defaults.bindDown;
+                state.bindTog = defaults.bindTog;
+                state.uvEnable = defaults.uvEnable;
+                state.uvThreshold = defaults.uvThreshold;
+                state.uvDetectMs = defaults.uvDetectMs;
+                state.ocEnable = defaults.ocEnable;
+                state.ocThreshold = defaults.ocThreshold;
+                state.ocDetectMs = defaults.ocDetectMs;
+                state.opEnable = defaults.opEnable;
+                state.opThreshold = defaults.opThreshold;
+                state.opDetectMs = defaults.opDetectMs;
+                clearStats();
+                stopRuntimeIfIdle();
+                return { handled: true, ok: true };
+            }
+
+            if (command === "set-bind-on" || command === "set-bind-off" || command === "set-bind-tog") {
+                const slot = command === "set-bind-on" ? "up" : (command === "set-bind-off" ? "down" : "tog");
+                if (args.length === 0) {
+                    beginBind(slot);
+                    return { handled: true, ok: true, suppressFeedback: true };
+                }
+                if (args.length !== 1) {
+                    return { handled: true, ok: false };
+                }
+                if (applyBinding(slot, args[0])) {
+                    return { handled: true, ok: true };
+                }
+                return { handled: true, ok: false };
+            }
+
+            return { handled: false, ok: false };
+        }
+
+        function runCommand(commandText) {
+            const result = executeKnownCommand(commandText);
+            if (!result.handled) {
+                showCommandNotFound();
+                return;
+            }
+            if (result.ok && !result.suppressFeedback) {
+                showSuccess();
+                return;
+            }
+            if (!result.ok) {
+                clearFeedback();
+                render();
+            }
+        }
+
+        function tokenFromKeyEvent(event) {
+            if (event.key === "ArrowUp") {
+                return "ArrowUP";
+            }
+            if (event.key === "ArrowDown") {
+                return "ArrowDown";
+            }
+            if (event.key === "ArrowLeft") {
+                return "ArrowLeft";
+            }
+            if (event.key === "ArrowRight") {
+                return "ArrowRight";
+            }
+            if (event.key === "PageUp") {
+                return "PageUP";
+            }
+            if (event.key === "PageDown") {
+                return "PageDOWN";
+            }
+            if (event.key === "Tab") {
+                return "tab";
+            }
+            if (event.key === "Escape") {
+                return "escape";
+            }
+            if (event.key === "Backspace") {
+                return "backspace";
+            }
+            return null;
+        }
+
+        function onCommandInput(event) {
+            state.cmdLine = event.target.value;
+            if (state.cmdLine.length > 0) {
+                clearFeedback();
+            }
+            render();
+        }
+
+        function onCommandKeydown(event) {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                const command = event.target.value.trim();
+                state.cmdLine = "";
+                event.target.value = "";
+                render();
+                runCommand(command);
+                return;
+            }
+
+            if (event.key === "Escape" || (event.ctrlKey && event.key.toLowerCase() === "c")) {
+                event.preventDefault();
+                event.target.value = "";
+                state.cmdLine = "";
+                clearFeedback();
+                render();
+            }
+        }
+
+        function onGlobalKeydown(event) {
+            const token = tokenFromKeyEvent(event);
+            if (state.bindPendingSlot !== null && token !== null) {
+                event.preventDefault();
+                submitInputToken(token);
+                return;
+            }
+
+            const activeTag = document.activeElement ? document.activeElement.tagName : "";
+            if (activeTag === "INPUT" || activeTag === "TEXTAREA") {
+                return;
+            }
+
+            if (token === null) {
+                return;
+            }
+
+            if (token === "tab") {
+                event.preventDefault();
+            }
+
+            submitInputToken(token);
+        }
+
+        function onMouseButton(button) {
+            if (state.bindPendingSlot !== null) {
+                submitInputToken(button);
+                return;
+            }
+            submitInputToken(button);
+        }
+
+        function onWheel(deltaY) {
+            const token = deltaY < 0 ? "wheelUp" : "wheelDown";
+            submitInputToken(token);
+        }
+
+        function installEvents() {
+            byId("btn-power-on").addEventListener("click", () => {
+                powerOn();
+                render();
+            });
+            byId("btn-power-off").addEventListener("click", () => {
+                powerOff();
+                render();
+            });
+            byId("btn-toggle").addEventListener("click", () => {
+                powerToggle();
+                render();
+            });
+            byId("btn-record").addEventListener("click", () => {
+                state.recordEnable = !state.recordEnable;
+                if (state.recordEnable) {
+                    clearRecordStatsOnly();
+                }
+                render();
+            });
+            byId("btn-reset-record").addEventListener("click", () => {
+                clearStats();
+                render();
+            });
+            byId("btn-rotate").addEventListener("click", () => {
+                rotateScreens();
+                render();
+            });
+            byId("btn-clear-error").addEventListener("click", () => {
+                clearError();
+            });
+
+            document.querySelectorAll("[data-error]").forEach((button) => {
+                button.addEventListener("click", () => {
+                    triggerError(button.dataset.error);
+                });
+            });
+
+            byId("voltage-slider").addEventListener("input", (event) => {
+                state.voltage = clampFloat(event.target.value);
+                render();
+            });
+            byId("current-slider").addEventListener("input", (event) => {
+                state.current = clampFloat(event.target.value);
+                render();
+            });
+
+            const cmdInput = byId("cmd-input");
+            cmdInput.addEventListener("input", onCommandInput);
+            cmdInput.addEventListener("keydown", onCommandKeydown);
+
+            document.addEventListener("keydown", onGlobalKeydown);
+
+            screens.forEach((screenId) => {
+                const screen = byId(`screen-${screenId}`);
+                screen.addEventListener("contextmenu", (event) => event.preventDefault());
+                screen.addEventListener("mousedown", (event) => {
+                    event.preventDefault();
+                    if (event.button === 0) {
+                        onMouseButton("leftButton");
+                    } else if (event.button === 2) {
+                        onMouseButton("rightButton");
+                    }
+                });
+                screen.addEventListener("wheel", (event) => {
+                    event.preventDefault();
+                    onWheel(event.deltaY);
+                }, { passive: false });
+            });
+        }
+
+        installEvents();
+        render();
+    </script>
+</body>
+</html>
